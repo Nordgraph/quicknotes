@@ -178,6 +178,7 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; position: r
 .cal .dots i.plan { background: var(--accent); }
 .cal .mark { position: absolute; top: 2px; right: 6px; font-size: 10px; font-weight: 700; color: var(--accent); }
 .cal .mark.miss { color: #8a6a62; }
+.cal .mark.none { color: #4a4a4a; }
 .hist { padding: 0 18px; }
 .hist .sum { color: var(--dim); font-size: 14px; padding-top: 14px; }
 .hist .dhead { display: flex; align-items: center; gap: 4px; padding: 14px 0 6px; }

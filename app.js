@@ -325,6 +325,16 @@ function finalizeDays() {
   }
   if (changed) putState({ day_marks: marks });
 }
+// итог прошедшего дня: из day_marks, а день без дел (с первого дня в проге) — 'none'
+function busyDays() {
+  const days = new Set(Object.keys(historyDays()));
+  for (const n of allNotes()) if (!dailyRoot(n)) days.add(n.day);
+  return { days, start: [...days].sort()[0] };
+}
+function dayMark(s, marks, busy = busyDays()) {
+  if (s >= today()) return null;
+  return marks[s] || (busy.start && busy.start <= s && !busy.days.has(s) ? 'none' : null);
+}
 // ежедневное дело одно и стоит на сегодня, но видно и на завтра (в прошлом его нет)
 function dailyRoot(n) {
   if (n.daily) return n;
@@ -721,15 +731,15 @@ function fillHistory(box, days, plans, marks) {
   const cal = h('div', { class: 'cal' }, WD_SHORT.map(w => h('div', { class: 'wd' }, w)));
   const first = (new Date(y, m, 1).getDay() + 6) % 7, nd = new Date(y, m + 1, 0).getDate();
   for (let i = 0; i < first; i++) cal.append(h('div'));
-  const t = today();
+  const t = today(), busy = busyDays();
   for (let d = 1; d <= nd; d++) {
     const s = ymd(new Date(y, m, d));
     const has = !!days[s], plan = !!(plans[s] && plans[s].length);
-    const mark = s < t ? marks[s] : null;
+    const mark = dayMark(s, marks, busy);
     const cls = ['d', (has || plan) && 'has', s > t && 'future', s === t && 'today', s === calDay && 'sel'].filter(Boolean).join(' ');
     cal.append(h('button', { class: cls, onclick: () => { calDay = calDay === s ? null : s; renderSoonHist(); } }, String(d),
       h('span', { class: 'dots' }, has ? h('i') : null, plan ? h('i', { class: 'plan' }) : null),
-      mark ? h('span', { class: 'mark' + (mark === 'miss' ? ' miss' : '') }, mark === 'done' ? '✓' : '✕') : null));
+      mark ? h('span', { class: 'mark' + (mark === 'done' ? '' : ' ' + mark) }, { done: '✓', none: '—' }[mark] || '✕') : null));
   }
   box.append(cal);
   const hist = h('div', { class: 'hist' });
@@ -767,7 +777,7 @@ function fillHistory(box, days, plans, marks) {
     }, id: 'planinp' });
     hist.append(h('div', { class: 'add', style: 'padding:0' }, h('span', { class: 'plus' }, icon('plus')), inp));
   } else if (!dp.length && !dh.length) {
-    hist.append(h('div', { class: 'empty-note' }, 'В этот день ничего не отмечено.'));
+    hist.append(h('div', { class: 'empty-note' }, dayMark(d, marks) === 'none' ? 'Дел не было.' : 'В этот день ничего не отмечено.'));
   }
 }
 function hrow(title, done, right, rcls, onOpen, onBox, onX) {
