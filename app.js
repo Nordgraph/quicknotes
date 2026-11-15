@@ -29,6 +29,7 @@ const ICON = {
   left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>',
+  rad: '<svg viewBox="0 0 24 24"><text x="12" y="19" text-anchor="middle" font-size="19" fill="#e6c229">☢</text></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 7V4.5h4V7M6.5 7l1 13h9l1-13"/></svg>',
   move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M14 6l6 6-6 6"/></svg>',
@@ -144,6 +145,38 @@ async function loadAll() {
     setSync('err');
   }
   render();
+  checkAlarm();
+}
+// тревога ☢: в день важного дела (и дальше, пока не сделано) — большая карточка раз в день
+function checkAlarm() {
+  if ($('#alarm') || !loaded) return;
+  const t = today(), seen = ls.get('qn:alarm_seen', {});
+  const due = allNotes().filter(n => n.alarm && !n.done && !n.deleted && n.day <= t && seen[n.id] !== t)
+    .sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : a.sort - b.sort);
+  if (!due.length) return;
+  const n = due[0];
+  seen[n.id] = t; ls.set('qn:alarm_seen', seen);
+  const late = diffDays(t, n.day);
+  const when = late <= 0 ? 'Это то самое важное дело. Сегодня.' : late === 1 ? 'Висит со вчера!' : `Висит уже ${late} ${plural(late, 'день', 'дня', 'дней')}!`;
+  const body = (n.body || '').trim();
+  let left = 10;
+  const btn = h('button', { class: 'btn', disabled: true, onclick: () => { box.remove(); openNote(n.id); setTimeout(checkAlarm, 300); } }, `Закрыть можно через ${left}`);
+  const box = h('div', { id: 'alarm', class: 'alarm' },
+    h('img', { src: 'art/alarm.jpg', alt: '' }),
+    h('div', { class: 'in' },
+      h('div', { class: 'tag' }, '☢  ТРЕВОГА'),
+      h('h2', null, noteTitle(n)),
+      h('div', { class: 'when' }, when),
+      body ? h('p', null, body.length > 300 ? body.slice(0, 300).replace(/\s\S*$/, '') + '…' : body) : null,
+      due.length > 1 ? h('div', { class: 'more' }, `И ещё ${due.length - 1} ${plural(due.length - 1, 'тревога', 'тревоги', 'тревог')} после этой`) : null,
+      btn));
+  document.body.append(box);
+  buzz([60, 80, 60]);
+  const tick = setInterval(() => {
+    left--;
+    if (left > 0) { btn.textContent = `Закрыть можно через ${left}`; return; }
+    clearInterval(tick); btn.disabled = false; btn.classList.add('accent'); btn.textContent = 'Понял, иду делать';
+  }, 1000);
 }
 function applyLocal(table, row) {
   if (table === 'state') { D.state = { ...D.state, ...row }; return; }
@@ -503,6 +536,7 @@ function renderList(main) {
       h('span', { class: 't', onclick: () => openNote(n.id) }, noteTitle(n)),
       n.daily ? icon('inf') : null,
       folded ? h('button', { class: 'fold', 'aria-label': 'Развернуть', onclick: () => { upd(n, { collapsed: false }); buzz(8); render(); } }, `+${folded}`) : null,
+      n.alarm && !n.done ? h('span', { class: 'rad' }, '☢') : null,
       n.important && !n.done ? h('span', { class: 'bang' }, '!') : null,
       h('button', { class: 'more', 'aria-label': 'Действия', onclick: () => noteMenu(n) }, icon('more'))));
   }
@@ -539,6 +573,7 @@ function noteMenu(n) {
   const hasKids = allNotes().some(k => k.parent === n.id);
   const items = [
     [n.important ? 'Не важное' : 'Важное', 'bang', () => upd(n, { important: !n.important })],
+    dailyRoot(n) ? null : [n.alarm ? 'Убрать тревогу' : 'Тревога', 'rad', () => upd(n, { alarm: !n.alarm })],
     [n.daily ? 'Не каждый день' : 'Каждый день', 'inf', () => setDaily(n, !n.daily)],
     !n.parent && kidsOf(n).length ? [n.collapsed ? 'Развернуть' : 'Свернуть', n.collapsed ? 'unfold' : 'fold', () => upd(n, { collapsed: !n.collapsed })] : null,
     n.parent ? ['Сделать обычным', 'unnest', () => { const p = n.parent; upd(n, { parent: null }); syncParent(p); }]
