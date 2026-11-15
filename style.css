@@ -239,3 +239,6 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; position: r
 .alarm .more { color: #a8a8a8; font-size: 13px; margin-top: 16px; }
 .alarm .btn { margin-top: auto; padding: 14px; font-size: 16px; }
 .alarm .btn:disabled { opacity: .55; }
+.cal .radm { position: absolute; top: 2px; left: 6px; font-size: 10px; color: #e6c229; }
+.dhead .radbtn { font-size: 18px; color: var(--dim); }
+.dhead .radbtn.on { color: #e6c229; }

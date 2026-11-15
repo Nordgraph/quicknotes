@@ -147,25 +147,41 @@ async function loadAll() {
   render();
   checkAlarm();
 }
-// тревога ☢: в день важного дела (и дальше, пока не сделано) — большая карточка раз в день
+// тревога на весь день: { день: [вкл, время] }, по каждому дню побеждает свежая правка
+const dayAlarmOn = d => { const v = (D.state.day_alarms || {})[d]; return !!(v && v[0]); };
+function toggleDayAlarm(d) {
+  putState({ day_alarms: { ...(D.state.day_alarms || {}), [d]: [!dayAlarmOn(d), Math.round(Date.now() / 100) / 10] } });
+  renderSoonHist();
+}
+const undoneOnDay = d => allNotes().filter(n => n.day === d && !n.done && !n.deleted && !dailyRoot(n));
+// тревога ☢: в день важного дела/дня (и дальше, пока не сделано) — большая карточка раз в день
 function checkAlarm() {
   if ($('#alarm') || !loaded) return;
   const t = today(), seen = ls.get('qn:alarm_seen', {});
-  const due = allNotes().filter(n => n.alarm && !n.done && !n.deleted && n.day <= t && seen[n.id] !== t)
-    .sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : a.sort - b.sort);
+  const days = Object.keys(D.state.day_alarms || {}).filter(dayAlarmOn).sort();
+  const due = [
+    ...days.filter(d => d <= t && seen['day:' + d] !== t && (undoneOnDay(d).length || (d === t && !allNotes().some(n => n.day === d && !n.deleted && !dailyRoot(n)))))
+      .map(d => ({ day: d })),
+    ...allNotes().filter(n => n.alarm && !n.done && !n.deleted && n.day <= t && !days.includes(n.day) && seen[n.id] !== t)
+      .sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : a.sort - b.sort).map(n => ({ n })),
+  ];
   if (!due.length) return;
-  const n = due[0];
-  seen[n.id] = t; ls.set('qn:alarm_seen', seen);
-  const late = diffDays(t, n.day);
-  const when = late <= 0 ? 'Это то самое важное дело. Сегодня.' : late === 1 ? 'Висит со вчера!' : `Висит уже ${late} ${plural(late, 'день', 'дня', 'дней')}!`;
-  const body = (n.body || '').trim();
+  const { n, day } = due[0], d = day || n.day;
+  seen[day ? 'day:' + day : n.id] = t; ls.set('qn:alarm_seen', seen);
+  const late = diffDays(t, d);
+  const when = late <= 0 ? (day ? 'Сегодня тот самый день. Вот что на нём:' : 'Это то самое важное дело. Сегодня.') : late === 1 ? 'Висит со вчера!' : `Висит уже ${late} ${plural(late, 'день', 'дня', 'дней')}!`;
+  let body = '';
+  if (day) {
+    const list = undoneOnDay(day);
+    body = list.slice(0, 7).map(k => '•  ' + noteTitle(k)).join('\n') + (list.length > 7 ? `\nи ещё ${list.length - 7}` : '');
+  } else body = (n.body || '').trim();
   let left = 10;
-  const btn = h('button', { class: 'btn', disabled: true, onclick: () => { box.remove(); openNote(n.id); setTimeout(checkAlarm, 300); } }, `Закрыть можно через ${left}`);
+  const btn = h('button', { class: 'btn', disabled: true, onclick: () => { box.remove(); if (n) openNote(n.id); else go('list'); setTimeout(checkAlarm, 300); } }, `Закрыть можно через ${left}`);
   const box = h('div', { id: 'alarm', class: 'alarm' },
     h('img', { src: 'art/alarm.jpg', alt: '' }),
     h('div', { class: 'in' },
       h('div', { class: 'tag' }, '☢  ТРЕВОГА'),
-      h('h2', null, noteTitle(n)),
+      h('h2', null, day ? 'Важный день: ' + dayLabel(day)[1] : noteTitle(n)),
       h('div', { class: 'when' }, when),
       body ? h('p', null, body.length > 300 ? body.slice(0, 300).replace(/\s\S*$/, '') + '…' : body) : null,
       due.length > 1 ? h('div', { class: 'more' }, `И ещё ${due.length - 1} ${plural(due.length - 1, 'тревога', 'тревоги', 'тревог')} после этой`) : null,
@@ -767,6 +783,7 @@ function fillHistory(box, days, plans, marks) {
   const first = (new Date(y, m, 1).getDay() + 6) % 7, nd = new Date(y, m + 1, 0).getDate();
   for (let i = 0; i < first; i++) cal.append(h('div'));
   const t = today(), busy = busyDays();
+  const radDays = new Set(allNotes().filter(n => n.alarm && !n.done && !n.deleted).map(n => n.day));
   for (let d = 1; d <= nd; d++) {
     const s = ymd(new Date(y, m, d));
     const has = !!days[s], plan = !!(plans[s] && plans[s].length);
@@ -774,7 +791,8 @@ function fillHistory(box, days, plans, marks) {
     const cls = ['d', (has || plan) && 'has', s > t && 'future', s === t && 'today', s === calDay && 'sel'].filter(Boolean).join(' ');
     cal.append(h('button', { class: cls, onclick: () => { calDay = calDay === s ? null : s; renderSoonHist(); } }, String(d),
       h('span', { class: 'dots' }, has ? h('i') : null, plan ? h('i', { class: 'plan' }) : null),
-      mark ? h('span', { class: 'mark' + (mark === 'done' ? '' : ' ' + mark) }, { done: '✓', none: '—' }[mark] || '✕') : null));
+      mark ? h('span', { class: 'mark' + (mark === 'done' ? '' : ' ' + mark) }, { done: '✓', none: '—' }[mark] || '✕') : null,
+      radDays.has(s) || dayAlarmOn(s) ? h('span', { class: 'radm' }, '☢') : null));
   }
   box.append(cal);
   const hist = h('div', { class: 'hist' });
@@ -797,10 +815,11 @@ function fillHistory(box, days, plans, marks) {
   const [a, b] = dayLabel(d);
   const dp = plans[d] || [], dh = (days[d] || []).sort((p, q) => p.dt - q.dt);
   hist.append(h('div', { class: 'dhead' }, h('b', null, `${a} · ${b}`),
+    d >= t || dayAlarmOn(d) ? h('button', { class: 'icon-btn radbtn' + (dayAlarmOn(d) ? ' on' : ''), 'aria-label': 'Тревога на весь день', onclick: () => toggleDayAlarm(d) }, '☢') : null,
     dp.length ? h('button', { class: 'icon-btn', 'aria-label': 'Перенести', onclick: () => pickDay(dst => moveNotes(dp.map(n => n.id), dst)) }, icon('move')) : null,
     dp.length || dh.length ? h('button', { class: 'icon-btn', 'aria-label': 'Очистить день', onclick: () => askClear(d) }, icon('trash')) : null));
   for (const n of dp) {
-    hist.append(hrow(noteTitle(n), false, d < t ? 'не сделано' : '', 'late', () => openNote(n.id), () => toggleDone(n), () => deleteNote(n)));
+    hist.append(hrow(noteTitle(n) + (n.alarm ? '  ☢' : ''), false, d < t ? 'не сделано' : '', 'late', () => openNote(n.id), () => toggleDone(n), () => deleteNote(n)));
   }
   for (const it of dh) {
     const opens = it.note && D.notes.has(it.note);
