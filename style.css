@@ -76,6 +76,22 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; position: r
 .row .more { width: 42px; height: 42px; display: grid; place-items: center; color: var(--dim); flex: none; }
 .row.sortable-chosen { background: var(--select); }
 .row.sortable-ghost { opacity: .35; }
+/* папки: шапка со стикером, дела внутри с отступом */
+.frow { display: flex; align-items: center; min-height: 52px; padding: 0 4px 0 12px; gap: 8px; margin-top: 4px; }
+.frow .arr { color: var(--soft); font-size: 15px; width: 14px; text-align: center; flex: none; }
+.frow .fst { width: 34px; height: 34px; flex: none; margin-right: 4px; }
+.frow .t { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frow .cnt { color: var(--dim); font-size: 13px; flex: none; }
+.frow.full .t { color: var(--done); }
+.frow.full .cnt { color: var(--accent); font-size: 15px; }
+.frow .more { width: 42px; height: 42px; display: grid; place-items: center; color: var(--dim); flex: none; }
+.row.inf { padding-left: 33px; }
+.row.inf.kid { padding-left: 62px; }
+.row.inf.kid::before, .row.inf.kid::after { left: 43px; }
+.stickers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 16px 8px; }
+.stickers button { aspect-ratio: 1; border-radius: 12px; display: grid; place-items: center; }
+.stickers button.on { background: var(--accent-dark); }
+.stickers img { width: 72%; height: 72%; object-fit: contain; }
 .chk { width: 24px; height: 24px; border-radius: 7px; border: 2px solid #4a4a4a; flex: none;
   display: grid; place-items: center; position: relative; }
 .chk::after { content: ""; position: absolute; inset: -12px; }

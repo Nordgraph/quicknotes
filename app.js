@@ -17,8 +17,11 @@ const TIMER_OUT_LEFT = ['Время вышло, а дела остались. Ж
 const TIMER_OUT_FREE = ['Дзынь! Можно выдохнуть.', 'Время вышло. Перерыв заслужен.', 'Всё, отдыхай. Чай, вода, потянись.', 'Готово. Встань, разомни спину.'];
 const TIMER_ALL_DONE = ['Всё сделано. Ты легенда.', 'Список закрыт, можно чилить.', 'Чисто сработано, бро.', 'Все галочки на месте. Кайф.', 'Вот это темп. Уважуха.', 'Дела закрыты, нимб заслужен.', 'Сделал всё — иди отдыхай.', 'Ангел доволен. Это редкость.', 'Красава. Остаток времени — твой.', 'Минус все дела, плюс вечер.'];
 const ANGELS = ['angel1', 'angel2', 'angel3', 'angel4'];
+const ALARM_ARTS = 7;  // art/alarm_0..6.jpg, на тревогу берётся случайная
 const TIMER_ART = ['angel1', 'angel2', 'angel3', 'angel4', 'focus', 'hurry', 'hmm', 'happy'];
 const art = n => `art/${n}.webp`;
+// стикеры папок: головы ангела из mascot/emotions на ПК (art/stickers/<имя>.png, порядок как на ПК)
+const STICKERS = ['day_done', 'focus', 'gaming', 'happy', 'hi', 'hmm', 'hurry', 'lose', 'shocked', 'sleepy', 'stop_timer', 'win'].map(x => x + '.png');
 
 // ---------- мелочи ----------
 const ICON = {
@@ -41,6 +44,9 @@ const ICON = {
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20 16l-5-5-8 8.5"/></svg>',
   fold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>',
   unfold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.5 6.5a1.5 1.5 0 011.5-1.5h4.5l2 2.5H19a1.5 1.5 0 011.5 1.5v8.5A1.5 1.5 0 0119 19H5a1.5 1.5 0 01-1.5-1.5z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>',
+  smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0M9 9.5v.5M15 9.5v.5"/></svg>',
   door: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4.5v16H14M10 8l-4 4 4 4M6 12h10"/></svg>',
 };
 const $ = (s, r = document) => r.querySelector(s);
@@ -178,7 +184,7 @@ function checkAlarm() {
   let left = 10;
   const btn = h('button', { class: 'btn', disabled: true, onclick: () => { box.remove(); if (n) openNote(n.id); else go('list'); setTimeout(checkAlarm, 300); } }, `Закрыть можно через ${left}`);
   const box = h('div', { id: 'alarm', class: 'alarm' },
-    h('img', { src: 'art/alarm.jpg', alt: '' }),
+    h('img', { src: `art/alarm_${Math.floor(Math.random() * ALARM_ARTS)}.jpg`, alt: '' }),
     h('div', { class: 'in' },
       h('div', { class: 'tag' }, '☢  ТРЕВОГА'),
       h('h2', null, day ? 'Важный день: ' + dayLabel(day)[1] : noteTitle(n)),
@@ -269,7 +275,7 @@ const noteTitle = n => n.title || ((n.images || []).length ? 'Картинка' 
 const allNotes = () => [...D.notes.values()];
 const dayNotes = day => allNotes().filter(n => n.day === day).sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
 const undoneOn = day => dayNotes(day).filter(n => !n.done);
-function grouped(list) {
+function grouped(list, withFolders) {
   // вложенные дела встают под своим родителем; вложенность одна
   const present = new Set(list.map(n => n.id));
   const par = {};
@@ -288,7 +294,86 @@ function grouped(list) {
   const isD = b => !!dailyRoot(b[0].n);
   blocks.sort((a, b) => isD(b) - isD(a));
   for (const b of blocks) if (isD(b)) for (const r of b) r.daily = true;
-  return blocks.flat();
+  if (!withFolders) return blocks.flat();
+  // папки: все блоки папки встают вместе, на место её первого дела; сверху шапка
+  const out = [], groups = {};
+  for (const b of blocks) {
+    const fid = !isD(b) && b[0].n.folder;
+    if (!fid || !liveFolder(fid)) { out.push(b); continue; }
+    if (!groups[fid]) { groups[fid] = []; out.push(fid); }
+    groups[fid].push(b);
+  }
+  return out.flatMap(x => {
+    if (typeof x !== 'string') return x;
+    const f = liveFolder(x), roots = groups[x].map(b => b[0].n);
+    const head = { folder: x, f, count: roots.length, done: roots.filter(n => n.done).length };
+    return [head, ...(f.closed ? [] : groups[x].flat().map(r => ({ ...r, inF: x })))];
+  });
+}
+// ---------- папки (как группы слоёв в Фотошопе) ----------
+// state.folders: { id: {name, sticker, closed, t} } или надгробие { id: {deleted, t} };
+// у дела верхнего уровня поле folder = id папки. Побеждает более свежая правка (t).
+const folders = () => D.state.folders || {};
+const liveFolder = fid => { const f = folders()[fid]; return f && !f.deleted ? f : null; };
+const nowT = () => Math.round(Date.now() / 100) / 10;
+const codeSum = s => [...s].reduce((a, c) => a + c.charCodeAt(0), 0);
+const stickerOf = (fid, f) => STICKERS.includes(f.sticker) ? f.sticker : STICKERS[codeSum(fid) % STICKERS.length];
+const stickerImg = (fid, f) => h('img', { class: 'fst', src: `art/stickers/${stickerOf(fid, f)}`, alt: '',
+  style: `transform:rotate(${8 - codeSum(fid) % 17}deg)` });
+function putFolders(patch) {  // patch: { id: папка | null (удалить) }
+  const all = { ...folders() };
+  for (const [fid, f] of Object.entries(patch)) {
+    all[fid] = f ? { name: f.name || 'Папка', sticker: f.sticker || '', closed: !!f.closed, t: nowT() } : { deleted: true, t: nowT() };
+  }
+  putState({ folders: all });
+}
+const editFolder = (fid, patch) => { const f = liveFolder(fid); if (f) putFolders({ [fid]: { ...f, ...patch } }); };
+const folderRoots = fid => allNotes().filter(n => n.folder === fid && !n.deleted);
+function pruneFolders() {  // папка без дел больше не нужна
+  const used = new Set(allNotes().filter(n => !n.deleted && n.folder).map(n => n.folder));
+  const gone = Object.keys(folders()).filter(fid => liveFolder(fid) && !used.has(fid));
+  if (gone.length) putFolders(Object.fromEntries(gone.map(fid => [fid, null])));
+}
+function newFolder(n) {
+  const fid = 'f' + Date.now();
+  putFolders({ [fid]: { name: 'Папка', sticker: rnd(STICKERS), closed: false } });
+  upd(n, { folder: fid });
+  render();
+  askText('Название папки', 'Папка', v => { editFolder(fid, { name: v }); render(); });
+}
+function folderPicker(n) {
+  const view = addDays(today(), shift);
+  const here = [...new Set(dayNotes(view).map(k => k.folder).filter(fid => fid && liveFolder(fid)))];
+  sheet('Положить в папку', [
+    ...here.map(fid => [liveFolder(fid).name, 'folder', () => { upd(n, { folder: fid }); if (liveFolder(fid).closed) editFolder(fid, { closed: false }); }]),
+    ['Новая папка', 'plus', () => newFolder(n)],
+  ]);
+}
+function folderMenu(fid) {
+  const f = liveFolder(fid);
+  if (!f) return;
+  const view = addDays(today(), shift);
+  const roots = folderRoots(fid).filter(n => n.day === view);
+  const all = roots.flatMap(n => [n, ...kidsOf(n)]);
+  sheet(f.name, [
+    ['Переименовать', 'edit', () => askText('Название папки', f.name, v => { editFolder(fid, { name: v }); render(); })],
+    ['Сменить стикер', 'smile', () => stickerPicker(fid)],
+    [f.closed ? 'Развернуть' : 'Свернуть', f.closed ? 'unfold' : 'fold', () => editFolder(fid, { closed: !f.closed })],
+    ['Перенести…', 'move', () => pickDay(d => moveNotes(roots.flatMap(moveGroup), d))],
+    ['Разгруппировать', 'unnest', () => { for (const n of folderRoots(fid)) upd(n, { folder: null }); putFolders({ [fid]: null }); }],
+    [`Удалить папку с делами (${all.length})`, 'trash', () => confirmBox(`Удалить папку «${f.name}» и ${all.length} ${plural(all.length, 'дело', 'дела', 'дел')} в ней?`, 'Удалить', () => {
+      for (const n of all) put('notes', { ...n, deleted: true });
+      pruneFolders(); render();
+    }), 'red'],
+  ]);
+}
+function stickerPicker(fid) {
+  const f = liveFolder(fid), cur = stickerOf(fid, f);
+  $('#layer').replaceChildren(h('div', { class: 'shade', onclick: closeLayer }),
+    h('div', { class: 'sheet' }, h('div', { class: 'grip' }), h('div', { class: 'head' }, 'Стикер папки'),
+      h('div', { class: 'stickers' }, STICKERS.map(x => h('button', { class: x === cur ? 'on' : '',
+        onclick: () => { closeLayer(); editFolder(fid, { sticker: x }); buzz(8); render(); } },
+        h('img', { src: `art/stickers/${x}`, alt: '' }))))));
 }
 function newId() {
   const d = new Date();
@@ -342,6 +427,7 @@ function toggleDone(n) {
 function deleteNote(n) {
   for (const k of allNotes()) if (k.parent === n.id) upd(k, { parent: null });  // дети становятся обычными
   put('notes', { ...n, deleted: true });
+  pruneFolders();
   render();
 }
 function moveGroup(n) {
@@ -359,6 +445,12 @@ function moveNotes(ids, dst) {
     upd(n, patch);
   }
   for (const k of allNotes()) if (k.parent && moved.has(k.parent) && !moved.has(k.id)) upd(k, { parent: null });
+  // папка едет, если едут все её несделанные дела; одно дело отдельно — выходит из папки
+  for (const fid of new Set(ids.map(id => D.notes.get(id).folder).filter(Boolean))) {
+    const members = folderRoots(fid);
+    if (members.some(k => !moved.has(k.id) && !k.done)) for (const k of members) if (moved.has(k.id)) upd(k, { folder: null });
+  }
+  pruneFolders();
   toast(`Перенесено: ${ids.length}`);
 }
 function finalizeDays() {
@@ -514,7 +606,7 @@ function renderMain() {
 function renderList(main) {
   const view = addDays(today(), shift);
   const notes = [...dayNotes(view), ...dailyGhosts(view)].sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1));
-  const rows = grouped(notes);
+  const rows = grouped(notes, true);
   // новый день: остались дела с прошлых дней — предложить перенести
   if (!shift && ls.get('qn:carryDay', '') !== today()) {
     for (let back = 1; back <= 7; back++) {
@@ -545,8 +637,17 @@ function renderList(main) {
     return;
   }
   const ul = h('ul', { class: 'list' });
-  for (const { n, kid, last, daily, folded } of rows) {
-    const cls = ['row', kid && 'kid', last && 'last', daily && 'daily', n.done && 'done', n.important && !n.done && 'imp'].filter(Boolean).join(' ');
+  for (const { n, kid, last, daily, folded, inF, folder, f, count, done } of rows) {
+    if (folder) {
+      const full = count && done === count;  // всё внутри сделано — папка тоже «сделана»
+      ul.append(h('li', { class: 'frow' + (full ? ' full' : ''), 'data-fid': folder, onclick: () => { editFolder(folder, { closed: !f.closed }); buzz(8); render(); } },
+        h('span', { class: 'arr' }, f.closed ? '▸' : '▾'), stickerImg(folder, f),
+        h('span', { class: 't' }, f.name || 'Папка'),
+        h('span', { class: 'cnt' }, full ? '✓' : `${done}/${count}`),
+        h('button', { class: 'more', 'aria-label': 'Действия с папкой', onclick: e => { e.stopPropagation(); folderMenu(folder); } }, icon('more'))));
+      continue;
+    }
+    const cls = ['row', kid && 'kid', last && 'last', daily && 'daily', inF && 'inf', n.done && 'done', n.important && !n.done && 'imp'].filter(Boolean).join(' ');
     ul.append(h('li', { class: cls, 'data-id': n.id },
       h('button', { class: 'chk' + (n.done ? ' on' : ''), 'aria-label': 'Готово', onclick: e => { e.stopPropagation(); if (n.ghost) buzz(8); else toggleDone(n); } }, n.done ? icon('check') : null),
       h('span', { class: 't', onclick: () => openNote(n.id) }, noteTitle(n)),
@@ -583,9 +684,9 @@ function renderList(main) {
 function noteMenu(n) {
   n = D.notes.get(n.id) || n;
   const view = addDays(today(), shift);
-  const vis = grouped(dayNotes(view));
-  const i = vis.findIndex(r => r.n.id === n.id);
-  const above = i > 0 ? vis.slice(0, i).reverse().find(r => !r.kid) : null;
+  const vis = grouped(dayNotes(view), true);
+  const i = vis.findIndex(r => r.n && r.n.id === n.id);
+  const above = i > 0 && !vis[i - 1].folder ? vis.slice(0, i).reverse().find(r => !r.kid) : null;  // сразу под шапкой — вкладывать некуда
   const hasKids = allNotes().some(k => k.parent === n.id);
   const items = [
     [n.important ? 'Не важное' : 'Важное', 'bang', () => upd(n, { important: !n.important })],
@@ -593,7 +694,10 @@ function noteMenu(n) {
     [n.daily ? 'Не каждый день' : 'Каждый день', 'inf', () => setDaily(n, !n.daily)],
     !n.parent && kidsOf(n).length ? [n.collapsed ? 'Развернуть' : 'Свернуть', n.collapsed ? 'unfold' : 'fold', () => upd(n, { collapsed: !n.collapsed })] : null,
     n.parent ? ['Сделать обычным', 'unnest', () => { const p = n.parent; upd(n, { parent: null }); syncParent(p); }]
-      : above && !hasKids ? [`Вложить в «${noteTitle(above.n)}»`, 'nest', () => { upd(n, { parent: above.n.id, ...(above.n.daily ? { daily: true } : {}) }); if (above.n.collapsed) upd(above.n, { collapsed: false }); syncParent(above.n.id); }] : null,
+      : above && !hasKids ? [`Вложить в «${noteTitle(above.n)}»`, 'nest', () => { upd(n, { parent: above.n.id, folder: null, ...(above.n.daily ? { daily: true } : {}) }); if (above.n.collapsed) upd(above.n, { collapsed: false }); syncParent(above.n.id); }] : null,
+    n.parent || dailyRoot(n) ? null : n.folder && liveFolder(n.folder)
+      ? [`Вынуть из «${liveFolder(n.folder).name}»`, 'unnest', () => { upd(n, { folder: null }); pruneFolders(); }]
+      : ['В папку…', 'folder', () => folderPicker(n)],
     dailyRoot(n) ? null : ['Перенести…', 'move', () => pickDay(d => moveNotes(moveGroup(n), d))],
     ['Удалить', 'trash', () => deleteNote(n), 'red'],
   ];
@@ -951,6 +1055,16 @@ function confirmBox(text, ok, fn) {
       h('button', { class: 'btn ghost', onclick: closeLayer }, 'Отмена'),
       h('button', { class: 'btn danger', onclick: () => { closeLayer(); fn(); } }, ok))));
 }
+function askText(head, value, fn) {
+  const inp = h('input', { class: 'field', value, enterkeyhint: 'done', style: 'width:100%;margin:0 0 16px' });
+  const ok = () => { const v = inp.value.trim(); closeLayer(); if (v) fn(v); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+  $('#layer').replaceChildren(h('div', { class: 'shade', onclick: closeLayer }),
+    h('div', { class: 'dialog' }, h('p', null, head), inp, h('div', { class: 'row-btns' },
+      h('button', { class: 'btn ghost', onclick: closeLayer }, 'Отмена'),
+      h('button', { class: 'btn accent', onclick: ok }, 'Готово'))));
+  setTimeout(() => { inp.focus(); inp.select(); }, 50);
+}
 function pickDay(fn) {
   const t = today();
   const date = h('input', { type: 'date', class: 'field', value: addDays(t, 1), style: 'margin:6px 20px;width:calc(100% - 40px);color-scheme:dark' });
@@ -964,7 +1078,7 @@ function pickDay(fn) {
       date, h('div', { style: 'padding:6px 20px 4px;text-align:right' }, h('button', { class: 'btn accent small', onclick: () => date.value && done(date.value) }, 'На эту дату'))));
 }
 function openMenu() {
-  sheet(user.email + ` · версия 0.4 · ${innerHeight}/${screen.height}`, [
+  sheet(user.email + ` · версия 0.5 · ${innerHeight}/${screen.height}`, [
     ['Обновить', 'move', async () => {  // свежая версия приложения + данные
       try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {}
       location.reload();
